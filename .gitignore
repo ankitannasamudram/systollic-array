@@ -1,0 +1,23 @@
+# Simulation outputs
+sim_build/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.vvp
+*.vcd
+*.fst
+results.xml
+
+# Vivado generated files
+.Xil/
+*.jou
+*.log
+*.str
+*.runs/
+*.cache/
+*.gen/
+*.hw/
+*.ip_user_files/
+
+# Local environment
+.venv/
