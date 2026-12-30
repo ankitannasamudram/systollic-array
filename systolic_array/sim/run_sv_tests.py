@@ -9,6 +9,7 @@ rtl_dir = sim_dir.parent / "rtl"
 tests = {
     "pe": ("tb_processing_element", ["processing_element.sv"]),
     "array": ("tb_systolic_array", ["processing_element.sv", "systolic_array_4x4.sv"]),
+    "controller": ("tb_systolic_controller", ["processing_element.sv", "systolic_array_4x4.sv", "input_scheduler.sv", "systolic_controller.sv"]),
     "scheduler": ("tb_input_scheduler", ["processing_element.sv", "systolic_array_4x4.sv", "input_scheduler.sv"]),
 }
 
