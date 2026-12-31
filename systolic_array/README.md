@@ -46,15 +46,32 @@ All multibyte fields use network byte order:
 A request with a bad destination, multicast source, type, version,
 opcode, length or receive error is discarded silently. No VLAN, IP,
 UDP or retransmission layer is implemented. The host must wait for
-the response before sending the next request. The MAC/PHY layer and
-board timing are separate milestones; the byte-level bridge alone is
-not a physical Ethernet implementation.
+the response before sending the next request. The byte-level bridge is wrapped by the RMII transport below; board timing
+and physical link validation remain separate milestones.
 
 `host/ethernet_host.py` encodes and decodes this protocol. After board
 bring-up, run it on Linux with raw socket permissions and the correct
 Ethernet interface, for example `python host/ethernet_host.py eth0`.
 Windows requires a separate raw Ethernet transport such as Npcap.
 The physical raw-socket exchange has not been tested yet.
+
+## 100 Mb/s RMII transport
+
+`systolic_rmii_top.sv` connects the frame bridge to `rmii_matrix_mac.sv`.
+The MAC accepts only the fixed 60-byte request (plus FCS), validates the
+reflected Ethernet CRC-32 before delivery, and stores a complete 82-byte
+response before sending preamble/SFD, payload, FCS and a 96-bit interframe
+gap. Doubled CRS_DV tail signaling is handled at nibble boundaries.
+This is a single-request application transport, not a general-purpose MAC.
+
+The MAC, controller and array use one 50 MHz RMII domain in this version,
+so there is no asynchronous data FIFO between them. A faster independent
+compute domain would require CDC FIFOs and reset synchronization.
+The PHY must negotiate 100 Mb/s full duplex; 10 Mb/s, half duplex, MDIO
+configuration, and board clock/IO timing closure are not yet supported
+or verified. No hardware link, FPGA utilization or achieved clock rate
+has been measured. See the [Nexys A7 reference manual](https://digilent.com/reference/_media/reference/programmable-logic/nexys-a7/nexys-a7_rm.pdf)
+and [LAN8720A datasheet](https://www.mouser.com/datasheet/3/282/1/LAN8720A-LAN8720Ai-Data-Sheet-DS00002165.pdf).
 
 ## Simulation
 
@@ -64,9 +81,12 @@ From this directory:
 python sim/run_sv_tests.py --sim verilator
 python sim/run_cocotb.py --sim verilator
 python sim/run_cocotb.py --sim verilator --test ethernet
+python sim/run_cocotb.py --sim verilator --test rmii
 ```
 
-The cocotb regression uses NumPy as an independent signed integer
+The byte-level Ethernet and wire-level RMII cocotb tests use the host codec
+and independently compare signed matrix results with NumPy; the RMII test
+also checks preamble/FCS with Python zlib. The compute cocotb regression uses NumPy as an independent signed integer
 reference, checks 100 random matrix pairs with input gaps and output
 stalls, and checks reset during loading, compute and stalled output.
 The verified environment used cocotb 2.0.1, NumPy 2.3.5 and Verilator

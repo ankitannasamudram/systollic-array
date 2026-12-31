@@ -8,7 +8,7 @@ sim_dir = Path(__file__).resolve().parent
 rtl = sim_dir.parent / "rtl"
 parser = argparse.ArgumentParser(description="Run the controller or Ethernet NumPy regression")
 parser.add_argument("--sim", choices=["verilator", "icarus"], default="verilator")
-parser.add_argument("--test", choices=["controller", "ethernet"], default="controller")
+parser.add_argument("--test", choices=["controller", "ethernet", "rmii"], default="controller")
 args = parser.parse_args()
 if args.sim == "verilator" and not shutil.which("verilator"):
     # The PyPI package installs its native executable inside the package.
@@ -17,10 +17,12 @@ if args.sim == "verilator" and not shutil.which("verilator"):
     os.environ["PATH"] = str(native_bin) + os.pathsep + os.environ["PATH"]
 runner = get_runner(args.sim)
 build_dir = sim_dir / "sim_build" / f"cocotb_{args.test}_{args.sim}"
-top = "systolic_controller" if args.test == "controller" else "ethernet_matrix_bridge"
+top = {"controller": "systolic_controller", "ethernet": "ethernet_matrix_bridge", "rmii": "systolic_rmii_top"}[args.test]
 names = ["processing_element.sv", "systolic_array_4x4.sv", "input_scheduler.sv", "systolic_controller.sv"]
-if args.test == "ethernet":
+if args.test in ("ethernet", "rmii"):
     names.append("ethernet_matrix_bridge.sv")
+if args.test == "rmii":
+    names.extend(["rmii_matrix_mac.sv", "systolic_rmii_top.sv"])
 runner.build(
     sources=[rtl / name for name in names],
     hdl_toplevel=top,
