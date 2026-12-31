@@ -12,6 +12,7 @@ tests = {
     "controller": ("tb_systolic_controller", ["processing_element.sv", "systolic_array_4x4.sv", "input_scheduler.sv", "systolic_controller.sv"]),
     "ethernet": ("tb_ethernet_matrix_bridge", ["processing_element.sv", "systolic_array_4x4.sv", "input_scheduler.sv", "systolic_controller.sv", "ethernet_matrix_bridge.sv"]),
     "rmii": ("tb_systolic_rmii_top", ["processing_element.sv", "systolic_array_4x4.sv", "input_scheduler.sv", "systolic_controller.sv", "ethernet_matrix_bridge.sv", "rmii_matrix_mac.sv", "systolic_rmii_top.sv"]),
+    "phy_reset": ("tb_phy_reset_sequencer", ["phy_reset_sequencer.sv"]),
     "scheduler": ("tb_input_scheduler", ["processing_element.sv", "systolic_array_4x4.sv", "input_scheduler.sv"]),
 }
 

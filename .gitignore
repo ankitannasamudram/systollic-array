@@ -21,3 +21,5 @@ results.xml
 
 # Local environment
 .venv/
+# Vivado board build outputs
+systolic_array/fpga/build/
