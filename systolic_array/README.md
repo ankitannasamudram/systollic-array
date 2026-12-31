@@ -19,8 +19,42 @@ and remain stable while `out_valid && !out_ready`. The controller accepts
 a new frame after the final output handshake. Synchronous reset discards
 any partial frame.
 
-This is the compute interface; the Ethernet transport and FPGA build
-are still to be integrated.
+## Ethernet frame interface
+
+`ethernet_matrix_bridge.sv` wraps the same controller with a single
+outstanding request. It accepts complete Ethernet II frames, without
+preamble or FCS, over a byte stream (`rx_valid/rx_ready/rx_last`).
+`rx_error` marks a bad frame, including bad FCS reported by the MAC.
+Nothing is computed until the full request passes validation. A frame
+source must respect ready and preserve frame boundaries. The response
+uses `tx_valid/tx_ready/tx_last`; it can pause between any two bytes.
+A physical MAC must buffer a complete response before serialization so
+wire transmission never stalls.
+
+All multibyte fields use network byte order:
+
+| Offset | Request (60 bytes) | Response (82 bytes) |
+|---|---|---|
+| 0–5 | FPGA MAC (default 02:00:00:00:00:01) | Host MAC |
+| 6–11 | Host unicast MAC | FPGA MAC |
+| 12–13 | Experimental EtherType 0x88B5 | Same |
+| 14 | Version 1 | Version 1 |
+| 15 | Opcode 0x01 | Opcode 0x81 |
+| 16–17 | Request ID | Echoed request ID |
+| 18 onward | 16 interleaved signed INT8 A/B pairs, row-major; 10 padding bytes | 16 signed INT32 results, row-major |
+
+A request with a bad destination, multicast source, type, version,
+opcode, length or receive error is discarded silently. No VLAN, IP,
+UDP or retransmission layer is implemented. The host must wait for
+the response before sending the next request. The MAC/PHY layer and
+board timing are separate milestones; the byte-level bridge alone is
+not a physical Ethernet implementation.
+
+`host/ethernet_host.py` encodes and decodes this protocol. After board
+bring-up, run it on Linux with raw socket permissions and the correct
+Ethernet interface, for example `python host/ethernet_host.py eth0`.
+Windows requires a separate raw Ethernet transport such as Npcap.
+The physical raw-socket exchange has not been tested yet.
 
 ## Simulation
 
@@ -29,6 +63,7 @@ From this directory:
 ```sh
 python sim/run_sv_tests.py --sim verilator
 python sim/run_cocotb.py --sim verilator
+python sim/run_cocotb.py --sim verilator --test ethernet
 ```
 
 The cocotb regression uses NumPy as an independent signed integer
