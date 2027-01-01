@@ -90,3 +90,51 @@ async def wire_truncated_and_corrupt(dut):
             assert not (await tick(dut))[0]
     await send(dut, good)
     np.testing.assert_array_equal(decode_response(await receive(dut),HOST,88), b)
+
+
+@cocotb.test()
+async def wire_latency_benchmark(dut):
+    """Measure request/response cycle boundaries without host or PHY overhead."""
+    rng = np.random.default_rng(52701)
+    await tick(dut, reset=1)
+    for _ in range(4):
+        await tick(dut)
+    measured = []
+    for rid in range(16):
+        a, b = (rng.integers(-128, 128, (4, 4), dtype=np.int16) for _ in range(2))
+        request = wire_frame(encode_request(a, b, HOST, rid))
+        cycle = 0
+        for byte in request:
+            for phase in range(4):
+                assert not (await tick(dut, data=(byte>>(2*phase))&3, dv=1))[0]
+                cycle += 1
+        request_end = cycle
+        first_tx = None
+        response_dibits = []
+        for _ in range(1000):
+            enable, data = await tick(dut)
+            if enable:
+                if first_tx is None:
+                    first_tx = cycle
+                response_dibits.append(data)
+            elif first_tx is not None:
+                break
+            cycle += 1
+        assert first_tx is not None
+        assert len(response_dibits) == 94 * 4
+        response_end = cycle  # exclusive end of the final enabled dibit
+        response = bytes(sum(response_dibits[i+j] << (2*j) for j in range(4))
+                         for i in range(0, len(response_dibits), 4))
+        assert response[:8] == PREAMBLE
+        assert response[-4:] == struct.pack("<I", zlib.crc32(response[8:-4]))
+        np.testing.assert_array_equal(decode_response(response[8:-4], HOST, rid),
+                                      a.astype(np.int64) @ b.astype(np.int64))
+        measured.append((request_end, first_tx-request_end,
+                         response_end-first_tx, response_end))
+        # No artificial idle beyond the single observed end-of-frame cycle.
+        # The next request starts immediately on the independent RX lane.
+    assert len(set(measured)) == 1, measured
+    rx_cycles, turn_cycles, tx_cycles, total_cycles = measured[0]
+    assert (rx_cycles, turn_cycles, tx_cycles, total_cycles) == (288, 160, 376, 824)
+    dut._log.info("RMII BENCHMARK (16 sequential requests): RX=%d, turnaround=%d, TX=%d, total=%d cycles; %.3f us at 50 MHz",
+                  rx_cycles, turn_cycles, tx_cycles, total_cycles, total_cycles*0.02)

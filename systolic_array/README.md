@@ -5,6 +5,26 @@ The compute core multiplies two 4x4 signed INT8 matrices and returns a
 A to the right and B down. The input scheduler staggers each lane by its
 row or column index.
 
+## Architecture
+
+```mermaid
+flowchart LR
+    Host["Python / NumPy host"] --> RX["RMII RX + CRC check"]
+    RX --> Bridge["Frame parser / operand buffer"]
+    Bridge --> Controller["Controller + input scheduler"]
+    Controller --> Grid["4x4 INT8 PE grid"]
+    Grid --> Serialize["INT32 result serializer"]
+    Serialize --> TX["RMII TX + FCS"]
+    TX --> Host
+```
+
+The array uses output-stationary dataflow: each PE accumulates one
+element of C while forwarding A horizontally and B vertically. For
+C[i,j], the kth product arrives after the i+j+k wavefront offset.
+The grid performs 64 signed MAC operations per matrix product. Its
+nominal peak is 16 MACs per clock; actual activity varies during
+wavefront fill and drain.
+
 ## Controller interface
 
 The controller accepts 16 pairs of A and B operands in row-major order
@@ -86,6 +106,27 @@ configuration, and board clock/IO timing closure are not yet supported
 or verified. No hardware link, FPGA utilization or achieved clock rate
 has been measured. See the [Nexys A7 reference manual](https://digilent.com/reference/_media/reference/programmable-logic/nexys-a7/nexys-a7_rm.pdf)
 and [LAN8720A datasheet](https://www.mouser.com/datasheet/3/282/1/LAN8720A-LAN8720Ai-Data-Sheet-DS00002165.pdf).
+
+## Simulation latency benchmark
+
+The Verilator/cocotb RMII benchmark sends 16 random consecutive requests
+with no extra delay between the previous response and next request.
+Each output is checked against NumPy and each wire FCS against zlib.
+Both first and last RMII dibits are counted at the modeled 50 MHz clock.
+
+| Stage | Cycles | Time at 50 MHz |
+|---|---:|---:|
+| Request wire (8-byte preamble/SFD + 60-byte frame + 4-byte FCS) | 288 | 5.76 us |
+| Turnaround (validation, buffering, load, compute and response assembly) | 160 | 3.20 us |
+| Response wire (8-byte preamble/SFD + 82-byte frame + 4-byte FCS) | 376 | 7.52 us |
+| **Request start to response end** | **824** | **16.48 us** |
+
+All 16 requests had the same latency. With the single cycle between
+successive exchanges observed in this test, the ideal modeled service
+rate is approximately 60.6k matrix multiplications/s. This is not an
+actual board or host RTT measurement; it excludes PHY propagation,
+board I/O register stages, cable and OS overhead. The modeled 50 MHz
+clock is not an achieved post-route frequency.
 
 ## Simulation
 
