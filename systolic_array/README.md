@@ -52,8 +52,22 @@ and physical link validation remain separate milestones.
 `host/ethernet_host.py` encodes and decodes this protocol. After board
 bring-up, run it on Linux with raw socket permissions and the correct
 Ethernet interface, for example `python host/ethernet_host.py eth0`.
-Windows requires a separate raw Ethernet transport such as Npcap.
-The physical raw-socket exchange has not been tested yet.
+For Windows, install [Npcap](https://npcap.com/) and Scapy
+(`python -m pip install scapy numpy`). List interface names and choose
+the physical wired adapter:
+
+```powershell
+python host/ethernet_host.py --list-interfaces
+python host/ethernet_host.py "Ethernet" --transport scapy --count 10
+```
+
+The Scapy backend starts packet capture before sending and rejects
+unrelated frames or IDs. The Linux AF_PACKET backend remains the default
+on Linux. The repeated-request mode compares every result with NumPy
+and prints host-observed round-trip time (including software overhead).
+Host codec and transport control flow are unit tested with mocked
+network calls; physical raw Ethernet exchange (including Windows/Npcap)
+has not yet been verified.
 
 ## 100 Mb/s RMII transport
 
@@ -78,6 +92,7 @@ and [LAN8720A datasheet](https://www.mouser.com/datasheet/3/282/1/LAN8720A-LAN87
 From this directory:
 
 ```sh
+python -m pytest -q host/tests
 python sim/run_sv_tests.py --sim verilator
 python sim/run_cocotb.py --sim verilator
 python sim/run_cocotb.py --sim verilator --test ethernet
